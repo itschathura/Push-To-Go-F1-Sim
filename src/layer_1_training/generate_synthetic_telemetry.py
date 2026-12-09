@@ -23,6 +23,14 @@ TRACK_INFO = {
          "avg_speed": 195, "top_speed": 340, "braking_pct": 0.24},
     19: {"name": "Mexico City",   "length_m": 4304, "n_corners": 17, "n_drs_zones": 3,
          "avg_speed": 185, "top_speed": 350, "braking_pct": 0.23},
+    20: {"name": "São Paulo",     "length_m": 4309, "n_corners": 15, "n_drs_zones": 2,
+         "avg_speed": 210, "top_speed": 335, "braking_pct": 0.22},
+    21: {"name": "Las Vegas",     "length_m": 6201, "n_corners": 17, "n_drs_zones": 2,
+         "avg_speed": 235, "top_speed": 350, "braking_pct": 0.20},
+    22: {"name": "Qatar",         "length_m": 5419, "n_corners": 16, "n_drs_zones": 1,
+         "avg_speed": 220, "top_speed": 330, "braking_pct": 0.20},
+    23: {"name": "Abu Dhabi",     "length_m": 5281, "n_corners": 16, "n_drs_zones": 2,
+         "avg_speed": 215, "top_speed": 335, "braking_pct": 0.22},
 }
 
 SAMPLES_PER_LAP = 780
@@ -33,6 +41,10 @@ SESSION_DATES = {
     (17, "S"): "2026-10-18 13:30:00",
     (18, "R"): "2026-10-26 14:00:00",
     (19, "R"): "2026-11-01 14:00:00",
+    (20, "R"): "2026-11-08 14:00:00",
+    (21, "R"): "2026-11-21 22:00:00",
+    (22, "R"): "2026-11-29 19:00:00",
+    (23, "R"): "2026-12-06 14:00:00",
 }
 
 np.random.seed(42)
