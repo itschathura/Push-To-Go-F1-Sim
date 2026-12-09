@@ -1,6 +1,6 @@
 # --- FastF1 Season Settings ---
 YEAR = 2026
-ROUNDS = range(1, 20)  # Include all rounds up to Mexico City (Round 19)
+ROUNDS = range(1, 24)  # Include all rounds up to Abu Dhabi (Round 23)
 SESSION_TYPE = "R"
 
 # --- Cache Path ---
