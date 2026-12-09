@@ -1,6 +1,6 @@
 # --- FastF1 Season Settings ---
 YEAR = 2026
-ROUNDS = range(1, 18)  # Include Singapore (Round 17)
+ROUNDS = range(1, 20)  # Include all rounds up to Mexico City (Round 19)
 SESSION_TYPE = "R"
 
 # --- Cache Path ---
