@@ -14,7 +14,7 @@ from src.common import cassandra_compat
 from cassandra.cluster import Cluster
 from cassandra.io.asyncioreactor import AsyncioConnection
 from cassandra.policies import AddressTranslator
-from src.common import soc_calculator
+from src.common import soc_calculator, feature_engineering
 from src.ml_model import predict
 
 class DockerLocalTranslator(AddressTranslator):
@@ -64,7 +64,7 @@ def save_state():
     live_extra["telemetry"] = telemetry_by_code
     
     try:
-        with open("live_state.tmp", 'w') as f:
+        with open("live_state.tmp", 'w', encoding='utf-8') as f:
             json.dump(live_extra, f)
         os.replace("live_state.tmp", "live_state.json")
     except Exception:
@@ -83,19 +83,26 @@ def get_state(driver_no):
     if driver_no not in driver_state:
         driver_state[driver_no] = {
             "speed": 0.0, "throttle": 0.0, "brake": 0.0, "rpm": 0, "gear": 0,
-            "gap_seconds": 0.0, "soc": 100.0, "has_telemetry": False,
-            "has_car_data": False, "prediction": 0, "prev_speed": 0.0
+            "gap_seconds": 9999.0, "soc": 100.0, "acceleration": 0.0, "mguk_kw": 350.0,
+            "has_telemetry": False, "has_car_data": False,
+            "prediction": 0, "ml_prob": 0.0, "prev_speed": 0.0
         }
     return driver_state[driver_no]
 
 def parse_gap_seconds(value):
     if value is None or value == "":
         return None
+    raw = str(value).strip().upper()
+    if raw.startswith("LAP"):
+        return 9999.0  # Race leader / lap counter string, not a time gap
     try:
-        cleaned = str(value).replace("+", "").replace("LAP", "999").strip()
-        if 'L' in cleaned:
-             return 999.0
-        return float(cleaned)
+        cleaned = raw.replace("+", "").replace("S", "").strip()
+        if "L" in cleaned:
+            return 999.0  # Lapped car
+        num = float(cleaned)
+        if num < 0:
+            return None
+        return num
     except Exception:
         return None
 
@@ -134,22 +141,38 @@ def process_and_insert(driver_no, state, session, insert_query, session_id, is_c
     state["has_telemetry"] = False
 
     driver_code = DRIVER_MAP.get(driver_no, f"UNK_{driver_no}")
-    
+
+    # Leader has no car ahead to overtake
+    pos_str = str(live_extra["positions"].get(driver_code, "")).strip()
+    leader_gap_str = str(live_extra["gaps_to_leader"].get(driver_code, "")).strip().upper()
+    effective_gap = 9999.0 if (pos_str == "1" or leader_gap_str.startswith("LAP")) else state["gap_seconds"]
+
+    state["acceleration"] = round(float(acceleration), 3)
     state["soc"] = soc_calculator.calculate_estimated_soc(
         state["throttle"], state["brake"], acceleration, state["soc"], delta_time=delta_time
     )
     state["soc"] = max(0.0, min(100.0, state["soc"]))
+    state["mguk_kw"] = round(float(soc_calculator.calculate_available_mguk_power(state["soc"], is_overtake_zone=True)), 1)
 
-    prediction = predict.predict_single({
+    tire_info = live_extra["tires"].get(driver_code, {})
+    compound_encoded = feature_engineering.encode_compound(str(tire_info.get("compound", "")).upper())
+    tyre_life = tire_info.get("laps", 10)
+
+    pred_result = predict.predict_with_proba({
         "Speed": state["speed"],
         "Throttle": state["throttle"],
         "Brake": state["brake"],
         "RPM": state["rpm"],
+        "DRS": 0,
         "Acceleration": acceleration,
         "Estimated_SoC": state["soc"],
-        "Gap_to_Ahead": state["gap_seconds"],
+        "Gap_to_Ahead": effective_gap,
+        "TyreLife": tyre_life,
+        "Compound_Encoded": compound_encoded,
     })
-    state["prediction"] = int(prediction)
+    prediction = int(pred_result["prediction"])
+    state["prediction"] = prediction
+    state["ml_prob"] = float(pred_result["probability"])
 
     live_extra["records_processed"] += 1
 
@@ -244,8 +267,13 @@ def main():
                         
                         if 'Position' in info:
                             live_extra["positions"][driver_code] = info['Position']
+                            if str(info['Position']).strip() == '1':
+                                state['gap_seconds'] = 9999.0
                         if 'GapToLeader' in info:
-                            live_extra["gaps_to_leader"][driver_code] = str(info['GapToLeader'])
+                            gtl = str(info['GapToLeader'])
+                            live_extra["gaps_to_leader"][driver_code] = gtl
+                            if gtl.strip().upper().startswith('LAP'):
+                                state['gap_seconds'] = 9999.0
                         if 'IntervalToPositionAhead' in info:
                             itpa = info['IntervalToPositionAhead']
                             gap_str = itpa.get('Value', '') if isinstance(itpa, dict) else str(itpa)
